@@ -24,6 +24,8 @@ from agent.config import get_settings
 from agent.graph import build_graph
 from agent.llm import get_model
 from agent.logging_conf import configure_logging, get_logger
+from agent.mcp_client import load_mcp_tools
+from agent.tools import set_tools
 
 log = get_logger(__name__)
 
@@ -58,6 +60,12 @@ async def lifespan(app: FastAPI):
     configure_logging(settings.log_level)
 
     app.state.settings = settings
+
+    # Load MCP tools BEFORE building the graph so the ToolNode and the
+    # tool-bound model see them. Failures here are non-fatal.
+    mcp_tools = await load_mcp_tools(settings.mcp_config_path)
+    set_tools(mcp_tools)
+
     app.state.graph = build_graph()
 
     # Eagerly construct the model so the keep-alive HTTP pool is ready, then
@@ -84,6 +92,7 @@ async def lifespan(app: FastAPI):
         max_tokens=settings.llm_max_tokens,
         history_max=settings.history_max_messages,
         providers=settings.openrouter_providers or "auto",
+        mcp_tools=len(mcp_tools),
     )
     try:
         yield

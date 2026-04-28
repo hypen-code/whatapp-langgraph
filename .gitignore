@@ -5,6 +5,7 @@ __pycache__/
 .venv/
 venv/
 .env
+mcp_servers.json
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/

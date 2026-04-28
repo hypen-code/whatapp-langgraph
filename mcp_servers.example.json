@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "mcp-code-execution": {
+      "command": "/path/to/mce",
+      "args": ["serve"],
+      "env": {
+        "MCE_DOCKER_IMAGE": "mce-sandbox:latest"
+      }
+    }
+  }
+}

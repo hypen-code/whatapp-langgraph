@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     checkpointer: Literal["memory", "sqlite"] = Field(default="memory")
     sqlite_path: str = Field(default="./data/checkpoints.sqlite")
 
+    # ---- MCP (Model Context Protocol) ----
+    # Path to a JSON file with the standard ``{"mcpServers": {...}}`` shape.
+    # If the file does not exist, MCP integration is silently disabled.
+    mcp_config_path: str = Field(default="./mcp_servers.json")
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

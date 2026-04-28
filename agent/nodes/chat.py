@@ -16,12 +16,15 @@ from langchain_core.messages import AnyMessage, SystemMessage
 from agent.config import get_settings
 from agent.llm import get_model
 from agent.state import AgentState
+from agent.tools import TOOLS
 
 SYSTEM_PROMPT = (
     "You are Holocron, a helpful WhatsApp assistant. "
     "Keep replies short, friendly, and conversational — ideally 1–3 sentences. "
     "Use plain text only. Do NOT use markdown, bullet symbols, asterisks, "
     "backticks, or headings — WhatsApp does not render them. "
+    "You have access to tools (including MCP tools); call them when they help "
+    "you answer accurately, otherwise reply directly. "
     "If the user asks something you cannot answer, say so honestly."
 )
 
@@ -50,5 +53,7 @@ async def chat_node(state: AgentState) -> dict:
     settings = get_settings()
     trimmed = _trim(state["messages"], settings.history_max_messages)
     model = get_model()
+    if TOOLS:
+        model = model.bind_tools(TOOLS)
     response = await model.ainvoke([SystemMessage(content=SYSTEM_PROMPT), *trimmed])
     return {"messages": [response]}

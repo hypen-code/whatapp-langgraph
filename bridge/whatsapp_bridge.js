@@ -25,12 +25,6 @@ const express = require('express');
 const PYTHON_AGENT_URL = process.env.PYTHON_AGENT_URL || 'http://localhost:8000/chat';
 const BRIDGE_PORT = parseInt(process.env.BRIDGE_PORT || '3000', 10);
 const REQUEST_TIMEOUT_MS = parseInt(process.env.AGENT_REQUEST_TIMEOUT_MS || '60000', 10);
-const WHATSAPP_WHITELIST = new Set(
-    (process.env.WHATSAPP_WHITELIST || '')
-        .split(',')
-        .map((value) => normalizeWhatsappId(value))
-        .filter(Boolean)
-);
 
 // --- Dedicated axios instance with HTTP keep-alive ---
 // Reusing the TCP connection to the FastAPI agent saves ~2–5 ms per message
@@ -47,8 +41,19 @@ const keepAliveAxios = axios.create({
 const app = express();
 app.use(express.json());
 
+// Pin a known-good WhatsApp Web HTML build. Without this, whatsapp-web.js
+// auto-detects the current build and frequently crashes during inject with
+// "Execution context was destroyed, most likely because of a navigation."
+// The wppconnect-team/wa-version mirror tracks builds known to work.
+// Override via WWEB_VERSION env var when WhatsApp ships a breaking change.
+const WWEB_VERSION = process.env.WWEB_VERSION || '2.3000.1027085951-alpha';
+
 const client = new Client({
     authStrategy: new LocalAuth(),
+    webVersionCache: {
+        type: 'remote',
+        remotePath: `https://raw.githubusercontent.com/wppconnect-team/wa-version/main/html/${WWEB_VERSION}.html`,
+    },
     puppeteer: {
         headless: true,
         args: ['--no-sandbox', '--disable-setuid-sandbox'],
@@ -71,11 +76,6 @@ client.on('auth_failure', (msg) => {
 
 client.on('ready', () => {
     console.log(`WhatsApp Web is ready. Forwarding to ${PYTHON_AGENT_URL}`);
-    if (WHATSAPP_WHITELIST.size > 0) {
-        console.log(`[config] WhatsApp whitelist enabled for ${WHATSAPP_WHITELIST.size} number(s).`);
-    } else {
-        console.warn('[config] WHATSAPP_WHITELIST is empty; all incoming numbers will be ignored.');
-    }
 });
 
 client.on('disconnected', (reason) => {
@@ -90,10 +90,6 @@ client.on('message', async (msg) => {
         if (msg.from === 'status@broadcast') return;
         if (msg.fromMe) return;
         if (!msg.body || msg.body.trim().length === 0) return;
-        if (!isWhitelistedNumber(msg.from)) {
-            console.log(`[ignored] ${msg.from} :: sender not in WHATSAPP_WHITELIST`);
-            return;
-        }
 
         const t0 = Date.now();
         console.log(`[in] ${msg.from} :: ${truncate(msg.body, 200)}`);
@@ -157,21 +153,6 @@ app.get('/health', (_req, res) => {
 function truncate(s, n) {
     if (typeof s !== 'string') return String(s);
     return s.length > n ? `${s.slice(0, n)}…` : s;
-}
-
-function normalizeWhatsappId(value) {
-    if (!value) return '';
-
-    return value
-        .trim()
-        .replace(/^\+/, '')
-        .replace(/\s+/g, '')
-        .replace(/@c\.us$/i, '');
-}
-
-function isWhitelistedNumber(senderId) {
-    const normalizedSender = normalizeWhatsappId(senderId);
-    return normalizedSender.length > 0 && WHATSAPP_WHITELIST.has(normalizedSender);
 }
 
 // ---- Start ----

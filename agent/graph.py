@@ -14,10 +14,12 @@ from typing import TYPE_CHECKING
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.prebuilt import ToolNode, tools_condition
 
 from agent.config import get_settings
 from agent.nodes import chat_node
 from agent.state import AgentState
+from agent.tools import TOOLS
 
 if TYPE_CHECKING:
     from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -65,7 +67,16 @@ def build_graph(
     builder = StateGraph(AgentState)
     builder.add_node("chat", chat_node)
     builder.add_edge(START, "chat")
-    builder.add_edge("chat", END)
+
+    # When any tools are registered (e.g. via MCP) wire a ToolNode and let the
+    # LLM decide each turn whether to call a tool or finish. With no tools the
+    # graph stays a single-node chat agent.
+    if TOOLS:
+        builder.add_node("tools", ToolNode(TOOLS))
+        builder.add_conditional_edges("chat", tools_condition)
+        builder.add_edge("tools", "chat")
+    else:
+        builder.add_edge("chat", END)
 
     return builder.compile(checkpointer=checkpointer or _build_checkpointer())
 

@@ -10,10 +10,18 @@ from __future__ import annotations
 
 from langchain_core.tools import BaseTool
 
-# Uncomment to enable the example tool:
-# from agent.tools.example_time import get_current_time
-# TOOLS: list[BaseTool] = [get_current_time]
-
+# Module-level mutable list. Populated at FastAPI startup with:
+#   * static @tool-decorated callables (add them below), and
+#   * dynamically loaded MCP tools (see ``agent.mcp_client``).
+# The chat node and graph read from this list, so updating it before the
+# graph is built is sufficient to enable tool-use.
 TOOLS: list[BaseTool] = []
 
-__all__ = ["TOOLS"]
+
+def set_tools(tools: list[BaseTool]) -> None:
+    """Replace the registered tool list in-place."""
+    TOOLS.clear()
+    TOOLS.extend(tools)
+
+
+__all__ = ["TOOLS", "set_tools"]
